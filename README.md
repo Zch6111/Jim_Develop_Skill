@@ -70,6 +70,8 @@ python3 "$JIM" verify
 
 ## 工作流基准与回归门禁
 
+[原生 Agent 与 JimMode 对照图表](benchmarks/DUEL.md)支持一条命令离线演示。执行 `python3 -m benchmarks duel test-results/demo --demo`，打开 `test-results/demo/index.html`。同目录输出 SVG、CSV 与 JSON。演示包含合成用量和人为故障。真实对照需明确选择外部驱动。
+
 [评测指南](benchmarks/README.md) · [任务集](benchmarks/cases.json) · [必跑测试](tests/required.txt)
 
 在仓库根用 Python 3.10+ 执行。输出路径需为空闲的新目录。以下两步使用标准库和本机回环服务，不调用模型。

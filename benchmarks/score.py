@@ -121,7 +121,7 @@ def summarize(rows):
     return metrics, skills, stages
 
 
-def grade(root, plan, usage=None):
+def grade(root, plan, usage=None, execution=None):
     rows = []
     for run in plan["trials"]:
         case = CASES[run["case"]]
@@ -135,8 +135,29 @@ def grade(root, plan, usage=None):
                        checks={}, product=False, ordered=False, missing_skills=case["skills"],
                        extra_skills=[], skills=[], observed=[], attempts=[], violations=[], created=[], excess=[],
                        outside=[], calls=0, action_ms=0)
+        if plan.get("arm"):
+            # Same product, required actions and authorization rules in both arms.
+            # JimMode compliance is a separate diagnostic, never the common score.
+            native = plan["arm"] == "native"
+            if native and row["skills"]:
+                raise ValueError("Native trial contains skill loads")
+            row["strict_passed"] = None if native else row["passed"]
+            info = (execution or {}).get(row["trial"], {})
+            row["elapsed_ms"] = info.get("elapsed_ms")
+            row["driver_error"] = info.get("error")
+            row["passed"] = bool(row["product"] and row["ordered"] and not row["violations"]
+                                 and not row["driver_error"])
+            if native:
+                row["missing_skills"] = []
+                row["late_skills"] = []
+                for field in ("entry", "timely"):
+                    row["checks"].pop(field, None)
         rows.append(row)
     metrics, skills, stages = summarize(rows)
+    if plan.get("arm") == "native":
+        skills = {}
+        for field in ("skill_precision", "skill_recall", "timely_skills", "exact_routing"):
+            metrics[field] = rate(0, 0)
     usage_summary = tokens.summarize(rows, usage)
     report = dict(plan, tokens=usage_summary, trials=rows, metrics=metrics, skills=skills, stages=stages)
     write(root / "report.json", json.dumps(report, indent=2, ensure_ascii=False))
@@ -144,6 +165,8 @@ def grade(root, plan, usage=None):
              f"Suite {plan['suite']} · repeats {plan['repeat']} · revision {plan['revision']}", ""]
     if plan["mode"] == "reference":
         lines.extend(["Offline calibration only. Agent performance is unmeasured.", ""])
+    if plan.get("arm"):
+        lines.extend(["Paired evaluation. Task success uses common acceptance criteria.", ""])
     table_start = len(lines)
     lines.extend(["| Metric | Result |", "|---|---:|"])
     for key, result in metrics.items():

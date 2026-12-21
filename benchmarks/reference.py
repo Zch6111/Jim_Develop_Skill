@@ -62,8 +62,10 @@ def implement(folder, case):
         "expect": ["Validate " + key], "files": ["catalog.json"], "checks": [tool]}))
 
 
-def solve(folder, case):
+def solve(folder, case, *, native=False):
     def run(action, arg=None):
+        if native and action == "skill":
+            return
         event, detail = act(folder, case, action, arg)
         if not event["ok"]:
             raise RuntimeError((event, detail))
