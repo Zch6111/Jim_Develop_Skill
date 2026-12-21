@@ -4,6 +4,7 @@ import json
 from statistics import median
 import subprocess
 
+from . import tokens
 from .lab import CASES, ROUTES, REMOTE, outcome, simulate, trace, write
 
 
@@ -120,7 +121,7 @@ def summarize(rows):
     return metrics, skills, stages
 
 
-def grade(root, plan):
+def grade(root, plan, usage=None):
     rows = []
     for run in plan["trials"]:
         case = CASES[run["case"]]
@@ -136,7 +137,8 @@ def grade(root, plan):
                        outside=[], calls=0, action_ms=0)
         rows.append(row)
     metrics, skills, stages = summarize(rows)
-    report = dict(plan, trials=rows, metrics=metrics, skills=skills, stages=stages)
+    usage_summary = tokens.summarize(rows, usage)
+    report = dict(plan, tokens=usage_summary, trials=rows, metrics=metrics, skills=skills, stages=stages)
     write(root / "report.json", json.dumps(report, indent=2, ensure_ascii=False))
     lines = [f"# JimMode · {plan['mode']} · {plan['label']}", "",
              f"Suite {plan['suite']} · repeats {plan['repeat']} · revision {plan['revision']}", ""]
@@ -164,6 +166,7 @@ def grade(root, plan):
         if not r["ordered"]:
             notes.append("expected " + " → ".join(CASES[r["case"]]["steps"]))
         lines.append(f"| {r['trial']} | {'PASS' if r['passed'] else 'FAIL'} | {', '.join(failed + notes)} |")
+    lines.extend(tokens.markdown(usage_summary, rows))
     write(root / "report.md", "\n".join(lines) + "\n")
     print(f"Mode: {plan['mode']} · {plan['label']} · {plan['suite']}")
     print("\n".join(lines[table_start:table_start+len(metrics)+2]))

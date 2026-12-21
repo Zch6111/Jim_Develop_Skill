@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 
+from . import tokens
 from .lab import CASES, HERE, ROOT, ROUTES, act, fingerprint, hashes, seed, write
 from .score import grade
 
@@ -94,6 +95,7 @@ def compare(first, second):
             metric, candidate = metric["rate"], candidate["rate"]
         deltas[key] = None if None in (metric, candidate) else round(candidate - metric, 4)
     print(json.dumps({"before": a["label"], "after": b["label"], "deltas": deltas,
+                      "tokens": tokens.compare(a.get("tokens"), b.get("tokens")),
                       "changed": rows, "mode": a["mode"], "suite": a["suite"]}, indent=2))
     return int(any(row["change"] == "loss" for row in rows))
 
@@ -116,10 +118,18 @@ def main():
     challenge.add_argument("out", type=Path)
     grading = commands.add_parser("grade", help="executes submitted code; use an isolated disposable environment")
     grading.add_argument("out", type=Path)
+    grading.add_argument("--usage", type=Path, help="offline JSON ledger of per-request token counts")
+    size = commands.add_parser("footprint", help="count static skill text, not billed usage")
+    size.add_argument("out", type=Path)
+    size.add_argument("--vocab", type=Path, required=True, help="local o200k_base.tiktoken file")
     pair = commands.add_parser("compare")
     pair.add_argument("baseline", type=Path)
     pair.add_argument("candidate", type=Path)
     args = parser.parse_args()
+    if args.command == "footprint":
+        from .footprint import write_footprint
+        write_footprint(args.out, args.vocab)
+        return 0
     if args.command == "compare":
         return compare(args.baseline, args.candidate)
     if args.command == "act":
@@ -141,7 +151,7 @@ def main():
         plan = load_plan(args.out)
         if plan["mode"] != "external":
             raise ValueError("grade requires a prepared external workspace")
-        return int(not grade(args.out, plan))
+        return int(not grade(args.out, plan, tokens.read_usage(args.usage, plan)))
     plan = prepare(args)
     if args.command == "prepare":
         print(f"Prepared {len(plan['trials'])} trials. Run each TASK.md in isolation, then grade.")

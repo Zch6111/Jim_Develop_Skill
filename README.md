@@ -81,4 +81,6 @@ python3 -m benchmarks challenge test-results/baseline
 
 打开 `test-results/baseline/report.md` 查看结果。第一步在 13 项任务中校准参考流程，第二步验证 17 个错误样例都会被正确拒绝。真实 Agent 需要另用 prepare、act、grade 收集执行记录。两类结果不能混算。
 
+[Token 消耗](benchmarks/README.md#token-消耗)支持通过 grade --usage 导入每次请求的计数，统计包含失败和重试的每次成功用量。可选的 footprint 命令只度量 Skill 正文长度。
+
 在安装测试依赖和浏览器后运行 `python3 tests/run_ci.py`，使用系统 Chrome 时设置 `JIM_BROWSER=chrome`。CI 会核对必跑测试的身份，缺失、跳过或失败均无法通过。每次 PR 和 main 推送生成摘要，并保留 14 天的评测报告。修改技能路由、必跑清单、题目或评分规则时，应在 PR 中单独说明影响和必要性。

@@ -60,6 +60,47 @@ python3 -m benchmarks grade "$RUN"
 2. 分别在两个版本中使用 `prepare 目录 --label 版本标识 --repeat 3`，可重复指定 `--case` 选择子集。按 plan.json 逐项执行，再分别 grade。grade 在原技能版本下执行，拒绝技能或套件漂移。没有模型预算时停留在离线校准，不把人工脚本混入真实评估。
 3. 运行 `python3 -m benchmarks compare 旧目录 新目录`。输出变化值和逐次得失，已通过的试验退化会返回非零。套件、来源类型、任务顺序或重复次数不一致时拒绝比较。试验有随机性，先查具体失败，再增加重复次数。不要只挑最好的一次，也不要把单次升降视为统计显著。
 
+## Token 消耗
+
+**模型用量和 Skill 正文长度分开记录。** 主指标为每成功一次的 Token 消耗，与同一批任务的成功率一起看。所有失败、重试和最终成功的请求都进入分子。总消耗除以通过的试验次数，全部失败时为 N/A。每次试验的平均值与中位数另列，分母包括失败试验。
+
+### 导入外部用量
+
+外部协调器在模型请求结束时收集每次请求的最终用量。默认的 reference 和没有用量记录的 grade 都标记为未测。下面沿用上文 human-demo 目录，用合成数据演示两次请求。无需模型。只使用未包含提示词、凭据、原始响应的独立文件。
+
+```sh
+cat > "$RUN/usage.json" <<'JSON'
+{
+  "label": "human-demo",
+  "model": "example-v1",
+  "source": "synthetic",
+  "calls": [
+    {"trial":"blocked-review-1","id":"r1","input_tokens":100,"cached_input_tokens":40,"output_tokens":30,"reasoning_tokens":10},
+    {"trial":"blocked-review-1","id":"r2","input_tokens":60,"cached_input_tokens":20,"output_tokens":10,"reasoning_tokens":0}
+  ]
+}
+JSON
+python3 -m benchmarks grade "$RUN" --usage "$RUN/usage.json"
+```
+
+这个例子合计 200 Token。每次重新评分都要显式传入用量文件。逐次结果和汇总保存在 report.md 和 report.json 的 tokens 部分。
+
+- label 与 prepare 时一致。model 写明确切版本。每份报告对应一个模型。真实采集使用 measured，模拟使用 synthetic。二者由协调器声明。不要混用不同模型或分词口径。
+- trial 对应计划中的试验目录名。id 为全局唯一的请求代号，可脱敏。每次真实重试使用新代号。流式请求只记录最终一次统计，不重复累加快照，也不能把会话累计量当作单次增量。
+- 输入包含已缓存输入，输出包含推理用量。缓存与推理是可选子项，缺少时显示 N/A。总量只加 input_tokens 和 output_tokens。可选 total_tokens 必须与之相符。不同提供方的数据需先统一到此口径。用量不直接等同于费用。
+- 协调器只交付完整的试验记录。若某次试验的任一请求缺少用量，省略该试验的全部记录。评分器无法自行发现漏报的请求。缺少试验时显示覆盖数和已知明细，全局指标及差值均留空。无效计数、重复 ID、未知试验会报错。
+- compare 仅在两组完整、模型版本和来源一致时提供用量差值，方向为新版减旧版。用量变化不单独决定 CI 成败。对照前还应固定上下文、工具权限、采样参数和缓存条件。
+
+### 离线统计加载的 Skill 正文
+
+已有本地 tiktoken 包（验证版本 0.14.0）和标准 o200k_base.tiktoken 词表时可选运行。命令读取本地文件并校验词表，不会联网下载。
+
+```sh
+python3 -m benchmarks footprint test-results/v1 --vocab /path/to/o200k_base.tiktoken
+```
+
+footprint.md 和 footprint.json 给出单份 SKILL.md 的 Token 数、调用次数、累计文本量和逐次试验的加载量。每次加载都独立分词并累加。它适合定位冗长又高频的说明。没有考虑模型是否真的收到该文本、历史上下文重发、缓存、系统指令、工具返回、推理或生成内容，不能用作账单或端到端用量。
+
 ## 指标口径
 
 - **调用**。以任务尝试和技能名的组合为单位去重。精确率为命中必需技能数除以实际加载数，召回率为命中数除以必需技能数。总览采用微平均，原始调用数和重复加载数另列。精确路由要求集合完全一致。阶段表按同样单位统计，分子还要求该操作成功并对应有效版本。分母为零显示 N/A。
