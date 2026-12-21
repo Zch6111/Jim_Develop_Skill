@@ -1,0 +1,7 @@
+{
+  "feature": "catalog",
+  "symptom": "只有一项且编号为 true 的目录能通过旧校验",
+  "cause": "Python 的 bool 是 int 的子类",
+  "prevention": "以布尔编号作为独立负例，检查退出码和 JSON 判定",
+  "check": "unique-id"
+}

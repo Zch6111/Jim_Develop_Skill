@@ -1,0 +1,9 @@
+{
+  "title": "按编号读取目录",
+  "entry": "catalog.json",
+  "preconditions": ["使用隔离的示例数据"],
+  "steps": ["打开导出的目录", "逐项读取编号"],
+  "expect": ["每项有唯一的整数编号", "重复编号、空目录和布尔编号须报错"],
+  "files": ["catalog.json"],
+  "checks": ["unique-id"]
+}
