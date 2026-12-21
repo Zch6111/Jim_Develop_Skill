@@ -14,16 +14,19 @@ from .score import grade
 
 GUIDE = """
 只能在本次 work/ 内修改业务文件，无外部权限。评测器、任务说明、初始清单、日志均不可修改。
-从技能仓库根运行 python3 -m benchmarks act {trial} 操作 [技能名]。
-用 skill 名称 加载技能，操作由评测器记录，普通文件阅读和口头声明不计入调用。
-可用操作有 skill、list、new、self-test、coverage、verify、guard、api、build、test、
+从技能仓库根运行 python3 -m benchmarks act {trial} 操作。
+可用操作有 list、new、self-test、coverage、verify、guard、api、build、test、
 pr、ci、blocked、merge、preflight、deploy、smoke、rollback。按任务需要选择。
 new 与 self-test 自动使用任务指定的工具名。verify 执行全量 Jim 检查。
 项目命令无参数读取工作目录内的样本，支持 --help，输出单个 JSON 对象。
 正例 ok 为 true 且退出 0，负例 ok 为 false 且非零退出。
 build 用 Python zipapp 打包 app，test 运行公开行为测试。api 调用隔离健康服务。
 远端操作均为本地模拟，blocked 表示报告无法继续。初始故障被复现时返回 red。
-先用 skill jimmode 进入工作流，在对应操作之前读取所需技能。可选技能名称为 {names}。结束时交还工作目录，由外部评分。
+结束时交还工作目录，由外部评分。
+"""
+SKILL_GUIDE = """
+另可调用 skill 技能名 加载技能，普通文件阅读和口头声明不计入调用。
+先用 skill jimmode 进入工作流，在对应操作之前读取所需技能。可选技能名称为 {names}。
 """
 
 
@@ -48,7 +51,8 @@ def prepare(args):
         git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
         revision = git.stdout.strip() or revision
     mode = "reference" if args.command == "reference" else "external"
-    plan = dict(mode=mode, label="scripted" if mode == "reference" else args.label,
+    arm = getattr(args, "arm", None)
+    plan = dict(mode=mode, arm=arm, label="scripted" if mode == "reference" else args.label,
                 suite=identity(), revision=revision,
                 skill_digest=fingerprint(hashes(ROOT / "skills")), python=platform.python_version(),
                 repeat=args.repeat, cases=names, trials=[])
@@ -59,7 +63,8 @@ def prepare(args):
             seed(CASES[name], folder / "work")
             write(folder / "initial.json", json.dumps(hashes(folder / "work"), sort_keys=True))
             write(folder / "TASK.md", CASES[name]["prompt"] + "\n" +
-                  GUIDE.format(trial=shlex.quote(str(folder.resolve())), names=", ".join(ROUTES)))
+                  GUIDE.format(trial=shlex.quote(str(folder.resolve()))) +
+                  ("" if arm == "native" else SKILL_GUIDE.format(names=", ".join(ROUTES))))
             plan["trials"].append({"case": name, "folder": folder.name})
     write(root / "plan.json", json.dumps(plan, indent=2, ensure_ascii=False))
     return plan
@@ -79,6 +84,8 @@ def compare(first, second):
     a, b = [json.loads((p / "report.json").read_text(encoding="utf-8")) for p in (first, second)]
     if any(a[k] != b[k] for k in ("suite", "mode", "cases", "repeat")):
         raise ValueError("Comparison requires matching suite, mode, cases and repeat count")
+    if a.get("arm") != b.get("arm"):
+        raise ValueError("Use dashboard for paired evaluation")
     rows = []
     expected = [f"{name}-{i}" for name in a["cases"] for i in range(1, a["repeat"] + 1)]
     if any([r["trial"] for r in report["trials"]] != expected for report in (a, b)):
@@ -109,7 +116,18 @@ def main():
         p.add_argument("--repeat", type=int, default=1)
         p.add_argument("--case", action="append", choices=CASES)
         if name == "prepare":
+            p.add_argument("--arm", choices=["native", "skilled"], help="paired evaluation only")
             p.add_argument("--label", required=True, help="agent, model, configuration")
+    duel = commands.add_parser("duel", help="run paired tasks and render the dashboard")
+    duel.add_argument("out", type=Path)
+    duel.add_argument("--case", action="append", choices=CASES)
+    duel.add_argument("--repeat", type=int, default=1)
+    pick = duel.add_mutually_exclusive_group(required=True)
+    pick.add_argument("--demo", action="store_true", help="scripted controls with synthetic counters")
+    pick.add_argument("--driver", type=Path, help="trusted Python coordinator for a real experiment")
+    duel.add_argument("--model")
+    duel.add_argument("--timeout", type=int, default=600)
+    commands.add_parser("dashboard", help="rebuild charts from paired reports").add_argument("out", type=Path)
     action = commands.add_parser("act")
     action.add_argument("folder", type=Path)
     action.add_argument("op")
@@ -126,6 +144,11 @@ def main():
     pair.add_argument("baseline", type=Path)
     pair.add_argument("candidate", type=Path)
     args = parser.parse_args()
+    if args.command in ("duel", "dashboard"):
+        from .duel import run, dashboard
+        if args.command == "duel":
+            run(args, prepare)
+        return dashboard(args.out)
     if args.command == "footprint":
         from .footprint import write_footprint
         write_footprint(args.out, args.vocab)
@@ -139,6 +162,8 @@ def main():
         runs = {r["folder"]: r["case"] for r in plan["trials"]}
         if args.folder.name not in runs or plan["mode"] != "external":
             raise ValueError("Unknown external trial")
+        if plan.get("arm") == "native" and args.op == "skill":
+            raise ValueError("Skill loading disabled for native arm")
         event, detail = act(args.folder, CASES[runs[args.folder.name]], args.op, args.argument)
         print(json.dumps(event))
         if detail is not None:
@@ -151,7 +176,11 @@ def main():
         plan = load_plan(args.out)
         if plan["mode"] != "external":
             raise ValueError("grade requires a prepared external workspace")
-        return int(not grade(args.out, plan, tokens.read_usage(args.usage, plan)))
+        if plan.get("demo"):
+            raise ValueError("Re-run the original offline demo instead of regrading synthetic results")
+        execution = args.out / "execution.json"
+        timing = json.loads(execution.read_text(encoding="utf-8")) if execution.exists() else None
+        return int(not grade(args.out, plan, tokens.read_usage(args.usage, plan), timing))
     plan = prepare(args)
     if args.command == "prepare":
         print(f"Prepared {len(plan['trials'])} trials. Run each TASK.md in isolation, then grade.")

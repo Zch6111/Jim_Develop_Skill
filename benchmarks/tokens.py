@@ -42,7 +42,10 @@ def read_usage(path, plan):
             raise ValueError(f"Inconsistent token counters at call {index}")
         calls[call["trial"]].append({**{k: call.get(k) for k in COUNTERS},
                                      "requests": 1, "total_tokens": total})
-    return {"model": model, "source": data["source"], "calls": calls}
+    unit = data.get("unit", "request")
+    if unit not in ("turn", "request"):
+        raise ValueError("Expected request or turn usage units")
+    return {"model": model, "source": data["source"], "calls": calls, "unit": unit}
 
 
 def totals(items):
@@ -58,8 +61,10 @@ def summarize(rows, usage):
         calls = usage["calls"].get(row["trial"])
         row["tokens"] = totals(calls) if calls else None
         if calls:
+            if usage["unit"] == "turn":
+                row["tokens"]["requests"] = None
             covered.append(row["tokens"])
-    summary = dict(source=usage["source"], model=usage["model"], covered=len(covered), planned=len(rows))
+    summary = dict(unit=usage["unit"], source=usage["source"], model=usage["model"], covered=len(covered), planned=len(rows))
     if len(covered) != len(rows):
         return dict(summary, **dict.fromkeys(METRICS))
     summary.update(totals(covered))
@@ -75,7 +80,7 @@ def summarize(rows, usage):
 def compare(a, b):
     if not a or not b or a["total_tokens"] is None or b["total_tokens"] is None:
         return {"available": False, "reason": "missing or partial token usage"}
-    if (a["source"], a["model"]) != (b["source"], b["model"]):
+    if a.get("unit") != b.get("unit") or (a["source"], a["model"]) != (b["source"], b["model"]):
         return {"available": False, "reason": "different usage source or model"}
     return {"available": True, "source": a["source"], "model": a["model"],
             "deltas": {k: None if a[k] is None or b[k] is None else round(b[k] - a[k], 2)
