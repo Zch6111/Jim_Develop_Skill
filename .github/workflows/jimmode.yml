@@ -27,6 +27,28 @@ jobs:
       - name: Verify skills, isolated CLI projects, HTTP and Chrome
         env:
           JIM_BROWSER: chrome
-        run: python -m unittest discover -s tests -v
+        run: python tests/run_ci.py
       - name: Verify shipped example
         run: python skills/cli-builder/scripts/jim.py --project examples/catalog verify
+
+      - name: Calibrate workflow and grader offline
+        if: ${{ !cancelled() }}
+        run: |
+          python -m benchmarks reference test-results/ci
+          python -m benchmarks challenge test-results/ci
+      - name: Publish benchmark summary
+        if: always()
+        run: |
+          if test -f test-results/ci/report.md; then
+            cat test-results/ci/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: jimmode-offline-${{ github.sha }}
+          path: |
+            test-results/ci/report.json
+            test-results/ci/report.md
+            test-results/ci/faults.json
+          if-no-files-found: warn
+          retention-days: 14

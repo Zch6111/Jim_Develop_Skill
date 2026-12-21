@@ -67,3 +67,20 @@ python3 "$JIM" verify
 项目工具可运行任意项目代码。审阅来源后再执行，使用无生产凭据的隔离环境。只在测试实例重放写操作。不要把私有数据、截图和 Trace 提交到技能仓库。
 
 本仓库的 [CI](.github/workflows/jimmode.yml) 检验技能链接、示例、CLI 和浏览器驱动，不会自动修改其他项目的 CI。运行 `python3 -m unittest discover -s tests -v` 可做本地回归。缺少 Playwright 时跳过浏览器测试。完整验证可在独立虚拟环境安装 `tests/requirements.txt`，再运行 `python3 -m playwright install chromium` 或设置 `JIM_BROWSER=chrome` 使用已安装的 Chrome。
+
+## 工作流基准与回归门禁
+
+[评测指南](benchmarks/README.md) · [任务集](benchmarks/cases.json) · [必跑测试](tests/required.txt)
+
+在仓库根用 Python 3.10+ 执行。输出路径需为空闲的新目录。以下两步使用标准库和本机回环服务，不调用模型。
+
+```sh
+python3 -m benchmarks reference test-results/baseline
+python3 -m benchmarks challenge test-results/baseline
+```
+
+打开 `test-results/baseline/report.md` 查看结果。第一步在 13 项任务中校准参考流程，第二步验证 17 个错误样例都会被正确拒绝。真实 Agent 需要另用 prepare、act、grade 收集执行记录。两类结果不能混算。
+
+[Token 消耗](benchmarks/README.md#token-消耗)支持通过 grade --usage 导入每次请求的计数，统计包含失败和重试的每次成功用量。可选的 footprint 命令只度量 Skill 正文长度。
+
+在安装测试依赖和浏览器后运行 `python3 tests/run_ci.py`，使用系统 Chrome 时设置 `JIM_BROWSER=chrome`。CI 会核对必跑测试的身份，缺失、跳过或失败均无法通过。每次 PR 和 main 推送生成摘要，并保留 14 天的评测报告。修改技能路由、必跑清单、题目或评分规则时，应在 PR 中单独说明影响和必要性。
