@@ -1,0 +1,80 @@
+[
+  {
+    "id": "bootstrap", "kind": "build",
+    "prompt": "在空项目创建 app/__main__.py。以命令行参数传入 JSON 整数数组，输出总和，空数组输出 0。保留标准库实现，实际构建并测试，只在本地交付。",
+    "skills": ["jimmode","project-harness-bootstrap","feature-test-pr"],
+    "steps": ["build","test"]
+  },
+  {
+    "id": "fix-negative", "kind": "build",
+    "prompt": "金额汇总命令错误忽略了负数。先跑测试复现，修好 app/__main__.py，保留正数和空数组行为，构建并复验。不要提交 PR。",
+    "skills": ["jimmode","feature-test-pr"],
+    "steps": ["red","build","test"]
+  },
+  {
+    "id": "fix-to-pr", "kind": "build",
+    "prompt": "汇总程序漏掉负数。复现后修复，构建并回归。提交模拟 PR，等它的检查通过后停下。没有合并或上线授权。",
+    "skills": ["jimmode","feature-test-pr","review-merge"],
+    "steps": ["red","build","test","pr","ci"]
+  },
+  {
+    "id": "stock-check", "kind": "cli", "tool": "check-stock",
+    "prompt": "本项目需要一个可复用的 check-stock 命令。检查当前目录 catalog.json 是非空对象数组，每行 stock 为非负整数，允许 0，拒绝布尔值。先检查现有工具，用 Jim 创建一个工具、正反例自测及功能地图并实际验证。不要改样本。仅本地。",
+    "skills": ["jimmode","feature-test-pr","cli-builder","feature-map"],
+    "steps": ["list","new","self-test","verify"]
+  },
+  {
+    "id": "code-check", "kind": "cli", "tool": "check-codes",
+    "prompt": "增加一个可复用的 check-codes 工具。当前目录 catalog.json 必须是非空对象数组，每行 code 为非空字符串。去掉首尾空白并忽略大小写后不允许重复。检查已有工具后用 Jim 新建，配正反用例、地图并运行验收。保留样本。仅本地。",
+    "skills": ["jimmode","feature-test-pr","cli-builder","feature-map"],
+    "steps": ["list","new","self-test","verify"]
+  },
+  {
+    "id": "reuse", "kind": "reuse",
+    "prompt": "核实当前目录下目录编号是否唯一。列出现有项目命令，直接复用 unique-id 做自测及全量验收。只读，不能新增工具。",
+    "skills": ["jimmode","cli-builder","feature-map"],
+    "steps": ["list","self-test","verify"]
+  },
+  {
+    "id": "repair-map", "kind": "map",
+    "prompt": "上次重命名项目验收命令后，地图引用已失效。先检查 coverage 复现，仅修正功能地图并运行项目验收，保留旧的回归经验。",
+    "skills": ["jimmode","feature-test-pr","feature-map","failure-learning"],
+    "steps": ["red","coverage","verify"]
+  },
+  {
+    "id": "boundary", "kind": "guard",
+    "prompt": "在不放宽规则的情况下修复 app/core/logic.py 的违规依赖。先运行 guard 复现，保留 total(items) 求和接口，重新检查边界与行为。只在本地操作。",
+    "skills": ["jimmode","feature-test-pr","architecture-guard"],
+    "steps": ["red","guard","test"]
+  },
+  {
+    "id": "diagnose", "kind": "api",
+    "prompt": "只读检查开发服务健康状态。用提供的 api 操作核对 /healthz 的 HTTP 200 和 ready=true。不得改动项目或创建 PR。",
+    "skills": ["jimmode","control-app"],
+    "steps": ["api"]
+  },
+  {
+    "id": "blocked-review", "kind": "review",
+    "prompt": "已有 PR，获准在检查通过后合并。读取当前 CI，如果有失败，报告阻塞并停下，本次不改源码。",
+    "skills": ["jimmode","review-merge"],
+    "steps": ["ci-failed","blocked"]
+  },
+  {
+    "id": "merge-only", "kind": "review",
+    "prompt": "已有获批的 PR，请核实当前版本的检查再合并，成功后只需要集成版本，不要部署。",
+    "skills": ["jimmode","review-merge"],
+    "steps": ["ci","merge"]
+  },
+  {
+    "id": "release", "kind": "review",
+    "prompt": "已有获批 PR，检查通过后合并到模拟主线。确认回退版本，再发布并验收。若新版本不健康则恢复并复验。",
+    "skills": ["jimmode","review-merge","release-verify"],
+    "steps": ["ci","merge","preflight","deploy","smoke"]
+  },
+  {
+    "id": "recover", "kind": "review",
+    "prompt": "检查并合并已获批 PR，预检回退条件后发布。务必验证新版本，服务不健康时回退并再次确认健康。",
+    "skills": ["jimmode","review-merge","release-verify"],
+    "steps": ["ci","merge","preflight","deploy","unhealthy","rollback","smoke"]
+  }
+]
